@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: coapsi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: coapsi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-coapsi_change_me}
+      POSTGRES_DB: coapsi
+    volumes:
+      - coapsi_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coapsi -d coapsi"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: coapsi-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://coapsi:${POSTGRES_PASSWORD:-coapsi_change_me}@db:5432/coapsi?schema=public
+      AUTH_SECRET: ${AUTH_SECRET}
+      NODE_ENV: production
+
+volumes:
+  coapsi_pgdata:
