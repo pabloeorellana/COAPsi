@@ -34,15 +34,62 @@ const changePasswordSchema = z
     path: ["confirmPassword"],
   });
 
-const createPsychologistSchema = z.object({
-  fullName: z.string().trim().min(3, "Ingresá el nombre completo."),
+const createPsychologistSchema = z
+  .object({
+    titlePrefix: z.string().trim().max(20).optional(),
+    firstName: z.string().trim().min(2, "Ingresá el nombre."),
+    lastName: z.string().trim().min(2, "Ingresá el apellido."),
+    email: z.string().trim().email("Ingresá un correo válido."),
+    licenseNumber: z.string().trim().optional(),
+    role: z.enum(["PSYCHOLOGIST", "ADMIN"]),
+    password: z
+      .string()
+      .min(8, "La contraseña inicial debe tener al menos 8 caracteres."),
+    confirmPassword: z.string().min(1, "Confirmá la contraseña inicial."),
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    message: "Las contraseñas no coinciden.",
+    path: ["confirmPassword"],
+  });
+
+const adminUpdateUserSchema = z.object({
+  titlePrefix: z.string().trim().max(20).optional(),
+  firstName: z.string().trim().min(2, "Ingresá el nombre."),
+  lastName: z.string().trim().min(2, "Ingresá el apellido."),
   email: z.string().trim().email("Ingresá un correo válido."),
   licenseNumber: z.string().trim().optional(),
   role: z.enum(["PSYCHOLOGIST", "ADMIN"]),
-  password: z
-    .string()
-    .min(8, "La contraseña inicial debe tener al menos 8 caracteres."),
 });
+
+const adminResetPasswordSchema = z
+  .object({
+    newPassword: z
+      .string()
+      .min(8, "La nueva contraseña debe tener al menos 8 caracteres."),
+    confirmPassword: z.string().min(1, "Confirmá la nueva contraseña."),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, {
+    message: "Las contraseñas no coinciden.",
+    path: ["confirmPassword"],
+  });
+
+const updateProfileSchema = z.object({
+  titlePrefix: z.string().trim().max(20).optional(),
+  firstName: z.string().trim().min(2, "Ingresá tu nombre."),
+  lastName: z.string().trim().min(2, "Ingresá tu apellido."),
+  email: z.string().trim().email("Ingresá un correo electrónico válido."),
+  licenseNumber: z.string().trim().optional(),
+});
+
+function buildFullName(
+  titlePrefix: string | undefined,
+  firstName: string,
+  lastName: string
+): string {
+  return [titlePrefix?.trim(), firstName.trim(), lastName.trim()]
+    .filter(Boolean)
+    .join(" ");
+}
 
 export async function loginAction(
   _prevState: ActionResult,
@@ -91,7 +138,7 @@ export async function loginAction(
     },
   });
 
-  redirect("/");
+  redirect("/cuenta");
 }
 
 export async function logoutAction() {
@@ -160,11 +207,14 @@ export async function createPsychologistAction(
   }
 
   const parsed = createPsychologistSchema.safeParse({
-    fullName: formData.get("fullName"),
+    titlePrefix: formData.get("titlePrefix") || undefined,
+    firstName: formData.get("firstName"),
+    lastName: formData.get("lastName"),
     email: formData.get("email"),
     licenseNumber: formData.get("licenseNumber") || undefined,
     role: formData.get("role") ?? "PSYCHOLOGIST",
     password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
   });
 
   if (!parsed.success) {
@@ -174,13 +224,22 @@ export async function createPsychologistAction(
   const email = parsed.data.email.toLowerCase();
   const exists = await db.psychologist.findUnique({ where: { email } });
   if (exists) {
-    return { error: "Ya existe un profesional registrado con ese correo." };
+    return { error: "Ya existe un usuario registrado con ese correo." };
   }
+
+  const fullName = buildFullName(
+    parsed.data.titlePrefix,
+    parsed.data.firstName,
+    parsed.data.lastName
+  );
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   const created = await db.psychologist.create({
     data: {
-      fullName: parsed.data.fullName,
+      titlePrefix: parsed.data.titlePrefix || null,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
+      fullName,
       email,
       licenseNumber: parsed.data.licenseNumber || null,
       role: parsed.data.role,
@@ -197,8 +256,8 @@ export async function createPsychologistAction(
     },
   });
 
-  revalidatePath("/cuenta");
-  return { success: `Profesional ${created.fullName} creado correctamente.` };
+  revalidatePath("/usuarios");
+  return { success: `Usuario ${created.fullName} creado correctamente.` };
 }
 
 export async function togglePsychologistStatusAction(psychologistId: string) {
@@ -230,5 +289,187 @@ export async function togglePsychologistStatusAction(psychologistId: string) {
     },
   });
 
+  revalidatePath("/usuarios");
+}
+
+export async function updateProfileAction(
+  _prevState: ActionResult,
+  formData: FormData
+): Promise<ActionResult> {
+  const currentUser = await requirePsychologist();
+
+  const parsed = updateProfileSchema.safeParse({
+    titlePrefix: formData.get("titlePrefix") || undefined,
+    firstName: formData.get("firstName"),
+    lastName: formData.get("lastName"),
+    email: formData.get("email"),
+    licenseNumber: formData.get("licenseNumber") || undefined,
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const conflict = await db.psychologist.findFirst({
+    where: {
+      email,
+      NOT: { id: currentUser.id },
+    },
+    select: { id: true },
+  });
+
+  if (conflict) {
+    return { error: "Ese correo electrónico ya está en uso por otro usuario." };
+  }
+
+  const fullName = buildFullName(
+    parsed.data.titlePrefix,
+    parsed.data.firstName,
+    parsed.data.lastName
+  );
+
+  const updated = await db.psychologist.update({
+    where: { id: currentUser.id },
+    data: {
+      titlePrefix: parsed.data.titlePrefix || null,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
+      fullName,
+      email,
+      licenseNumber: parsed.data.licenseNumber || null,
+    },
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      licenseNumber: true,
+      role: true,
+    },
+  });
+
+  await createSessionCookie(updated);
+
+  await db.auditLog.create({
+    data: {
+      actorId: currentUser.id,
+      action: "UPDATE",
+      entity: "Psychologist",
+      entityId: currentUser.id,
+    },
+  });
+
   revalidatePath("/cuenta");
+  revalidatePath("/usuarios");
+  revalidatePath("/");
+  return { success: "Datos de tu cuenta actualizados correctamente." };
+}
+
+export async function adminUpdateUserAction(
+  targetUserId: string,
+  _prevState: ActionResult,
+  formData: FormData
+): Promise<ActionResult> {
+  const currentUser = await requirePsychologist();
+  if (currentUser.role !== "ADMIN") {
+    return { error: "No tenés permisos para editar usuarios." };
+  }
+
+  const parsed = adminUpdateUserSchema.safeParse({
+    titlePrefix: formData.get("titlePrefix") || undefined,
+    firstName: formData.get("firstName"),
+    lastName: formData.get("lastName"),
+    email: formData.get("email"),
+    licenseNumber: formData.get("licenseNumber") || undefined,
+    role: formData.get("role") ?? "PSYCHOLOGIST",
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const conflict = await db.psychologist.findFirst({
+    where: {
+      email,
+      NOT: { id: targetUserId },
+    },
+    select: { id: true },
+  });
+
+  if (conflict) {
+    return { error: "Ese correo electrónico ya está en uso por otro usuario." };
+  }
+
+  const fullName = buildFullName(
+    parsed.data.titlePrefix,
+    parsed.data.firstName,
+    parsed.data.lastName
+  );
+
+  await db.psychologist.update({
+    where: { id: targetUserId },
+    data: {
+      titlePrefix: parsed.data.titlePrefix || null,
+      firstName: parsed.data.firstName,
+      lastName: parsed.data.lastName,
+      fullName,
+      email,
+      licenseNumber: parsed.data.licenseNumber || null,
+      role: parsed.data.role,
+    },
+  });
+
+  await db.auditLog.create({
+    data: {
+      actorId: currentUser.id,
+      action: "UPDATE",
+      entity: "Psychologist",
+      entityId: targetUserId,
+    },
+  });
+
+  revalidatePath("/usuarios");
+  revalidatePath("/cuenta");
+  revalidatePath("/");
+  return { success: `Usuario ${fullName} actualizado correctamente.` };
+}
+
+export async function adminResetUserPasswordAction(
+  targetUserId: string,
+  _prevState: ActionResult,
+  formData: FormData
+): Promise<ActionResult> {
+  const currentUser = await requirePsychologist();
+  if (currentUser.role !== "ADMIN") {
+    return { error: "No tenés permisos para resetear contraseñas." };
+  }
+
+  const parsed = adminResetPasswordSchema.safeParse({
+    newPassword: formData.get("newPassword"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos." };
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+
+  await db.psychologist.update({
+    where: { id: targetUserId },
+    data: { passwordHash },
+  });
+
+  await db.auditLog.create({
+    data: {
+      actorId: currentUser.id,
+      action: "UPDATE",
+      entity: "Psychologist",
+      entityId: targetUserId,
+    },
+  });
+
+  revalidatePath("/usuarios");
+  return { success: "Contraseña reseteada correctamente." };
 }

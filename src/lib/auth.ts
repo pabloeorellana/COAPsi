@@ -117,6 +117,9 @@ export async function requirePsychologist() {
     select: {
       id: true,
       email: true,
+      titlePrefix: true,
+      firstName: true,
+      lastName: true,
       fullName: true,
       licenseNumber: true,
       role: true,

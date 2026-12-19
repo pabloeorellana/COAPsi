@@ -14,8 +14,10 @@ async function PacientesContent() {
     where: { psychologistId: user.id },
     orderBy: [{ isArchived: "asc" }, { fullName: "asc" }],
     include: {
-      _count: {
-        select: { clinicalSessions: true },
+      clinicalSessions: {
+        select: {
+          paymentStatus: true,
+        },
       },
     },
   });
@@ -31,7 +33,10 @@ async function PacientesContent() {
     emergencyContact: r.emergencyContact,
     initialNotes: r.initialNotes,
     isArchived: r.isArchived,
-    sessionCount: r._count.clinicalSessions,
+    sessionCount: r.clinicalSessions.length,
+    pendingPaymentCount: r.clinicalSessions.filter(
+      (s) => s.paymentStatus === "PENDING"
+    ).length,
   }));
 
   return (

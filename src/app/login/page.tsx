@@ -8,14 +8,14 @@ import { getSessionPsychologist } from "@/lib/auth";
 async function RedirectIfAuthenticated() {
   const session = await getSessionPsychologist();
   if (session) {
-    redirect("/");
+    redirect("/cuenta");
   }
   return null;
 }
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen w-full overflow-x-hidden flex flex-col bg-slate-50">
       <Suspense fallback={null}>
         <RedirectIfAuthenticated />
       </Suspense>
@@ -27,8 +27,8 @@ export default function LoginPage() {
         <span className="bg-[var(--coapsi-red)]" />
       </div>
 
-      <div className="flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="flex-1 w-full flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-md min-w-0 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
           <div className="px-6 pt-8 pb-6 text-center border-b border-slate-100">
             <div className="flex justify-center mb-3">
               <CoapsiLogo size={64} />

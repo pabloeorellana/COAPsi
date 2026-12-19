@@ -3,6 +3,7 @@
 import React, { useActionState } from "react";
 import { Lock, Mail, LogIn, AlertCircle } from "lucide-react";
 import { loginAction, type ActionResult } from "@/modules/auth/actions";
+import { PasswordInput } from "@/components/password-input";
 
 const initialState: ActionResult = {};
 
@@ -33,7 +34,7 @@ export function LoginForm() {
             type="email"
             required
             autoComplete="email"
-            placeholder="nombre@coapsi.com.ar"
+            placeholder="correo@ejemplo.com"
             className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
           />
         </div>
@@ -46,18 +47,15 @@ export function LoginForm() {
         >
           Contraseña
         </label>
-        <div className="relative">
-          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-            placeholder="••••••••"
-            className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
-          />
-        </div>
+        <PasswordInput
+          id="password"
+          name="password"
+          required
+          autoComplete="current-password"
+          placeholder="••••••••"
+          leftIcon={<Lock className="w-4 h-4" />}
+          className="py-2.5"
+        />
       </div>
 
       <button

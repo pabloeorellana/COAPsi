@@ -100,6 +100,7 @@ export async function saveClinicalSessionAction(
         soapPlan: data.soapPlan.trim() || null,
         nextSessionDate,
         referralNote: data.referralNote.trim() || null,
+        paymentStatus: data.paymentStatus,
       },
     });
 
@@ -153,6 +154,7 @@ export async function saveClinicalSessionAction(
         soapPlan: data.soapPlan.trim() || null,
         nextSessionDate,
         referralNote: data.referralNote.trim() || null,
+        paymentStatus: data.paymentStatus,
       },
     });
 

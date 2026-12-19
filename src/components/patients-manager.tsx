@@ -35,6 +35,7 @@ export interface PatientListItem {
   initialNotes: string | null;
   isArchived: boolean;
   sessionCount: number;
+  pendingPaymentCount: number;
 }
 
 interface PatientsManagerProps {
@@ -407,6 +408,24 @@ export function PatientsManager({ patients }: PatientsManagerProps) {
                       {p.sessionCount}{" "}
                       {p.sessionCount === 1 ? "sesión" : "sesiones"}
                     </span>
+                    {p.sessionCount > 0 && (
+                      <span
+                        className={cn(
+                          "text-[11px] font-semibold px-2 py-0.5 rounded-full",
+                          p.pendingPaymentCount > 0
+                            ? "bg-orange-100 text-orange-800"
+                            : "bg-emerald-100 text-emerald-800"
+                        )}
+                      >
+                        {p.pendingPaymentCount > 0
+                          ? `${p.pendingPaymentCount} ${
+                              p.pendingPaymentCount === 1
+                                ? "pendiente"
+                                : "pendientes"
+                            }`
+                          : "Al día"}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-slate-500 mt-1 space-x-2">
                     <span>DNI: {p.dni ?? "No cargado"}</span>

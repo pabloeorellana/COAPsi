@@ -11,6 +11,7 @@ import type {
   EquilibriumOption,
   LifeAreasMap,
   MaslowNeedsMap,
+  PaymentStatusOption,
   RiskIndicatorsMap,
   VsPreviousOption,
 } from "@/modules/clinical-records/types";
@@ -79,6 +80,7 @@ async function HomeContent({
     soapPlan: row.soapPlan ?? "",
     nextSessionDate: toIsoDate(row.nextSessionDate),
     referralNote: row.referralNote ?? "",
+    paymentStatus: row.paymentStatus as PaymentStatusOption,
   }));
 
   return (

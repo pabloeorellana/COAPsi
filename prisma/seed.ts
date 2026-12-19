@@ -23,11 +23,20 @@ async function main() {
 
   const diego = await prisma.psychologist.upsert({
     where: { email: "diego.paliza@coapsi.com.ar" },
-    update: { fullName: "Diego Paliza", role: "ADMIN" },
+    update: {
+      titlePrefix: "Lic.",
+      firstName: "Diego",
+      lastName: "Paliza",
+      fullName: "Lic. Diego Paliza",
+      role: "ADMIN",
+    },
     create: {
       email: "diego.paliza@coapsi.com.ar",
       passwordHash,
-      fullName: "Diego Paliza",
+      titlePrefix: "Lic.",
+      firstName: "Diego",
+      lastName: "Paliza",
+      fullName: "Lic. Diego Paliza",
       licenseNumber: "MP-0001",
       role: "ADMIN",
     },
@@ -35,11 +44,20 @@ async function main() {
 
   const isabel = await prisma.psychologist.upsert({
     where: { email: "isabel.brizuela@coapsi.com.ar" },
-    update: { fullName: "Isabel Brizuela", role: "PSYCHOLOGIST" },
+    update: {
+      titlePrefix: "Lic.",
+      firstName: "Isabel",
+      lastName: "Brizuela",
+      fullName: "Lic. Isabel Brizuela",
+      role: "PSYCHOLOGIST",
+    },
     create: {
       email: "isabel.brizuela@coapsi.com.ar",
       passwordHash,
-      fullName: "Isabel Brizuela",
+      titlePrefix: "Lic.",
+      firstName: "Isabel",
+      lastName: "Brizuela",
+      fullName: "Lic. Isabel Brizuela",
       licenseNumber: "MP-0002",
       role: "PSYCHOLOGIST",
     },

@@ -4,6 +4,7 @@ export type LifeAreaKey = "trabajo" | "familia" | "pareja" | "salud" | "tiempoLi
 export type LifeAreaStatus = "ESTABLE" | "AFECTADA" | "CRISIS";
 export type EquilibriumOption = "HOMEOSTASIS" | "PARTIAL" | "CHAOS";
 export type VsPreviousOption = "BETTER" | "SAME" | "WORSE" | "FIRST_FOLLOWUP";
+export type PaymentStatusOption = "PENDING" | "PAID";
 export type MaslowKey =
   | "autorrealizacion"
   | "reconocimiento"
@@ -53,6 +54,7 @@ export interface ClinicalSessionRecord {
   soapPlan: string;
   nextSessionDate: string; // YYYY-MM-DD or ""
   referralNote: string;
+  paymentStatus: PaymentStatusOption;
 }
 
 const areaEntrySchema = z.object({
@@ -104,6 +106,7 @@ export const clinicalSessionSchema = z.object({
     .optional()
     .or(z.literal("")),
   referralNote: z.string().max(500),
+  paymentStatus: z.enum(["PENDING", "PAID"]),
 });
 
 export type ClinicalSessionInput = z.infer<typeof clinicalSessionSchema>;

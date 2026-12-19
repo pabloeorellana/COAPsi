@@ -38,10 +38,18 @@ enum AuditAction {
   RESTORE
 }
 
+enum PaymentStatus {
+  PENDING
+  PAID
+}
+
 model Psychologist {
   id            String   @id @default(uuid())
   email         String   @unique
   passwordHash  String   @map("password_hash")
+  titlePrefix   String?  @map("title_prefix")
+  firstName     String   @default("") @map("first_name")
+  lastName      String   @default("") @map("last_name")
   fullName      String   @map("full_name")
   licenseNumber String?  @map("license_number")
   role          UserRole @default(PSYCHOLOGIST)
@@ -100,6 +108,7 @@ model ClinicalSession {
   soapPlan            String?            @map("soap_plan")
   nextSessionDate     DateTime?          @map("next_session_date")
   referralNote        String?            @map("referral_note")
+  paymentStatus       PaymentStatus      @default(PENDING) @map("payment_status")
   createdAt           DateTime           @default(now()) @map("created_at")
   updatedAt           DateTime           @updatedAt @map("updated_at")
 

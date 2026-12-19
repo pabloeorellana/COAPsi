@@ -20,6 +20,7 @@ import type {
   LifeAreasMap,
   MaslowKey,
   MaslowNeedsMap,
+  PaymentStatusOption,
   VsPreviousOption,
 } from "@/modules/clinical-records/types";
 
@@ -137,6 +138,9 @@ export function ProgressNoteForm({
   const [referralNote, setReferralNote] = useState(
     selectedSession?.referralNote ?? ""
   );
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatusOption>(
+    selectedSession?.paymentStatus ?? "PENDING"
+  );
 
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -187,6 +191,7 @@ export function ProgressNoteForm({
     setSoapP("");
     setNextSessionDate("");
     setReferralNote("");
+    setPaymentStatus("PENDING");
     setFeedback(null);
   };
 
@@ -215,6 +220,7 @@ export function ProgressNoteForm({
         soapPlan: soapP,
         nextSessionDate,
         referralNote,
+        paymentStatus,
       });
 
       if (!res.ok) {
@@ -726,7 +732,7 @@ export function ProgressNoteForm({
       </div>
 
       {/* Pie de la nota */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
           <label
             htmlFor="next-session"
@@ -758,6 +764,37 @@ export function ProgressNoteForm({
             placeholder="Ej.: Psiquiatría, sin derivación..."
             className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
           />
+        </div>
+        <div>
+          <span className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+            Estado de pago
+          </span>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPaymentStatus("PENDING")}
+              className={cn(
+                "px-2.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer",
+                paymentStatus === "PENDING"
+                  ? "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white"
+                  : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
+              )}
+            >
+              Pendiente
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaymentStatus("PAID")}
+              className={cn(
+                "px-2.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer",
+                paymentStatus === "PAID"
+                  ? "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white"
+                  : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
+              )}
+            >
+              Abonada
+            </button>
+          </div>
         </div>
         <div>
           <span className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
