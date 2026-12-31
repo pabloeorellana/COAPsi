@@ -105,9 +105,22 @@ export async function loginAction(
   }
 
   const email = parsed.data.email.toLowerCase();
-  const user = await db.psychologist.findUnique({
-    where: { email },
-  });
+
+  let user;
+  try {
+    try {
+      user = await db.psychologist.findUnique({ where: { email } });
+    } catch {
+      // Reintento único por si Neon está despertando de suspensión por inactividad
+      await new Promise((r) => setTimeout(r, 1200));
+      user = await db.psychologist.findUnique({ where: { email } });
+    }
+  } catch {
+    return {
+      error:
+        "No se pudo conectar con la base de datos en este momento. Intentá nuevamente en unos segundos.",
+    };
+  }
 
   if (!user || !user.isActive) {
     return { error: "Credenciales inválidas." };
@@ -121,22 +134,28 @@ export async function loginAction(
     return { error: "Credenciales inválidas." };
   }
 
-  await createSessionCookie({
-    id: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    licenseNumber: user.licenseNumber,
-    role: user.role,
-  });
+  try {
+    await createSessionCookie({
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      licenseNumber: user.licenseNumber,
+      role: user.role,
+    });
 
-  await db.auditLog.create({
-    data: {
-      actorId: user.id,
-      action: "LOGIN",
-      entity: "Psychologist",
-      entityId: user.id,
-    },
-  });
+    await db.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "LOGIN",
+        entity: "Psychologist",
+        entityId: user.id,
+      },
+    });
+  } catch {
+    return {
+      error: "Ocurrió un problema al iniciar la sesión. Intentá nuevamente.",
+    };
+  }
 
   redirect("/cuenta");
 }

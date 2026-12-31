@@ -77,6 +77,10 @@ async function main() {
         phone: "3810000000",
         healthInsurance: "Particular",
         emergencyContact: "Contacto de prueba - 3810000001",
+        sessionFrequency: "SEMANAL",
+        appointmentDay: "Jueves",
+        appointmentTime: "10:00",
+        agreedFee: 45000,
         initialNotes: "Paciente de prueba inicial para validación del sistema.",
       },
     });
@@ -87,6 +91,8 @@ async function main() {
         psychologistId: diego.id,
         sessionNumber: 1,
         sessionDate: new Date("2026-12-18T10:00:00-03:00"),
+        sessionFee: 45000,
+        paymentStatus: "PENDING",
         discomfortScore: 5,
         vsPrevious: "FIRST_FOLLOWUP",
         lifeAreas: {

@@ -1,9 +1,7 @@
 "use client";
 
-import React, { useActionState, useState } from "react";
+import React, { useActionState, useRef, useState, useTransition } from "react";
 import {
-  AlertCircle,
-  CheckCircle2,
   KeyRound,
   Pencil,
   Save,
@@ -17,6 +15,8 @@ import {
   type ActionResult,
 } from "@/modules/auth/actions";
 import { PasswordInput } from "@/components/password-input";
+import { useToast } from "@/components/toast-provider";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { cn } from "@/lib/utils";
 
 const initialState: ActionResult = {};
@@ -55,10 +55,14 @@ export function UpdateProfileForm({
     email,
   });
 
-  const [state, formAction, isPending] = useActionState(
+  const toast = useToast();
+  const [, formAction, isPending] = useActionState(
     async (prevState: ActionResult, formData: FormData) => {
       const res = await updateProfileAction(prevState, formData);
-      if (res.success) {
+      if (res.error) {
+        toast.error(res.error);
+      } else if (res.success) {
+        toast.success(res.success);
         setIsEditing(false);
       }
       return res;
@@ -79,18 +83,6 @@ export function UpdateProfileForm({
 
   return (
     <form action={formAction} className="space-y-4">
-      {state.error && (
-        <div className="flex items-center gap-2 bg-red-50 border border-[var(--coapsi-red)] text-[var(--coapsi-red)] px-3.5 py-2 rounded-lg text-sm">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{state.error}</span>
-        </div>
-      )}
-      {state.success && !isEditing && (
-        <div className="flex items-center gap-2 bg-emerald-50 border border-[var(--coapsi-green)] text-emerald-900 px-3.5 py-2 rounded-lg text-sm">
-          <CheckCircle2 className="w-4 h-4 text-[var(--coapsi-green)] shrink-0" />
-          <span>{state.success}</span>
-        </div>
-      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
         <div className="sm:col-span-3">
@@ -256,25 +248,34 @@ export function UpdateProfileForm({
 }
 
 export function ChangePasswordForm() {
-  const [state, formAction, isPending] = useActionState(
-    changePasswordAction,
-    initialState
-  );
+  const toast = useToast();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [pendingFormData, setPendingFormData] = useState<FormData | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setPendingFormData(new FormData(e.currentTarget));
+  };
+
+  const handleConfirm = () => {
+    if (!pendingFormData) return;
+    const formData = pendingFormData;
+    startTransition(async () => {
+      const res = await changePasswordAction(initialState, formData);
+      setPendingFormData(null);
+      if (res.error) {
+        toast.error(res.error);
+      } else if (res.success) {
+        toast.success(res.success);
+        formRef.current?.reset();
+      }
+    });
+  };
 
   return (
-    <form action={formAction} className="space-y-4">
-      {state.error && (
-        <div className="flex items-center gap-2 bg-red-50 border border-[var(--coapsi-red)] text-[var(--coapsi-red)] px-3.5 py-2 rounded-lg text-sm">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{state.error}</span>
-        </div>
-      )}
-      {state.success && (
-        <div className="flex items-center gap-2 bg-emerald-50 border border-[var(--coapsi-green)] text-emerald-900 px-3.5 py-2 rounded-lg text-sm">
-          <CheckCircle2 className="w-4 h-4 text-[var(--coapsi-green)] shrink-0" />
-          <span>{state.success}</span>
-        </div>
-      )}
+    <>
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
 
       <div>
         <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
@@ -321,29 +322,37 @@ export function ChangePasswordForm() {
         {isPending ? "Actualizando..." : "Actualizar contraseña"}
       </button>
     </form>
+
+    <ConfirmModal
+      open={!!pendingFormData}
+      title="Confirmar cambio de contraseña"
+      description="¿Confirmás actualizar tu contraseña de acceso al sistema? Deberás usar la nueva contraseña en tu próximo inicio de sesión."
+      confirmLabel="Sí, actualizar"
+      isPending={isPending}
+      onConfirm={handleConfirm}
+      onCancel={() => setPendingFormData(null)}
+    />
+    </>
   );
 }
 
 export function CreatePsychologistForm() {
-  const [state, formAction, isPending] = useActionState(
-    createPsychologistAction,
+  const toast = useToast();
+  const [, formAction, isPending] = useActionState(
+    async (prevState: ActionResult, formData: FormData) => {
+      const res = await createPsychologistAction(prevState, formData);
+      if (res.error) {
+        toast.error(res.error);
+      } else if (res.success) {
+        toast.success(res.success);
+      }
+      return res;
+    },
     initialState
   );
 
   return (
     <form action={formAction} className="space-y-4">
-      {state.error && (
-        <div className="flex items-center gap-2 bg-red-50 border border-[var(--coapsi-red)] text-[var(--coapsi-red)] px-3.5 py-2 rounded-lg text-sm">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{state.error}</span>
-        </div>
-      )}
-      {state.success && (
-        <div className="flex items-center gap-2 bg-emerald-50 border border-[var(--coapsi-green)] text-emerald-900 px-3.5 py-2 rounded-lg text-sm">
-          <CheckCircle2 className="w-4 h-4 text-[var(--coapsi-green)] shrink-0" />
-          <span>{state.success}</span>
-        </div>
-      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
         <div className="sm:col-span-3">

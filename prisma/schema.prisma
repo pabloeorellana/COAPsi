@@ -15,6 +15,7 @@ enum UserRole {
 enum PatientType {
   INDIVIDUAL
   GROUP
+  COUPLE
 }
 
 enum SessionComparison {
@@ -57,9 +58,12 @@ model Psychologist {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  patients         Patient[]
-  clinicalSessions ClinicalSession[]
-  auditLogs        AuditLog[]
+  patients          Patient[]
+  clinicalSessions  ClinicalSession[]
+  initialInterviews InitialInterview[]
+  clinicalClosures  ClinicalClosure[]
+  coupleEvaluations CoupleEvaluation[]
+  auditLogs         AuditLog[]
 
   @@map("psychologists")
 }
@@ -67,20 +71,33 @@ model Psychologist {
 model Patient {
   id               String      @id @default(uuid())
   psychologistId   String      @map("psychologist_id")
-  patientType      PatientType @default(INDIVIDUAL) @map("patient_type")
-  fullName         String      @map("full_name")
-  dni              String?
-  phone            String?
-  email            String?
-  healthInsurance  String?     @map("health_insurance")
-  emergencyContact String?     @map("emergency_contact")
+  patientType              PatientType @default(INDIVIDUAL) @map("patient_type")
+  fullName                 String      @map("full_name")
+  firstName                String?     @map("first_name")
+  lastName                 String?     @map("last_name")
+  dni                      String?
+  phone                    String?
+  email                    String?
+  healthInsurance          String?     @map("health_insurance")
+  emergencyContact         String?     @map("emergency_contact")
+  emergencyContactName     String?     @map("emergency_contact_name")
+  emergencyContactRelation String?     @map("emergency_contact_relation")
+  emergencyContactPhone    String?     @map("emergency_contact_phone")
+  sessionFrequency String?     @map("session_frequency")
+  appointmentDay   String?     @map("appointment_day")
+  appointmentTime  String?     @map("appointment_time")
+  agreedFee        Int?        @map("agreed_fee")
   initialNotes     String?     @map("initial_notes")
+  members          Json?
   isArchived       Boolean     @default(false) @map("is_archived")
   createdAt        DateTime    @default(now()) @map("created_at")
   updatedAt        DateTime    @updatedAt @map("updated_at")
 
-  psychologist     Psychologist      @relation(fields: [psychologistId], references: [id], onDelete: Restrict)
-  clinicalSessions ClinicalSession[]
+  psychologist      Psychologist       @relation(fields: [psychologistId], references: [id], onDelete: Restrict)
+  clinicalSessions  ClinicalSession[]
+  initialInterview  InitialInterview?
+  clinicalClosure   ClinicalClosure?
+  coupleEvaluations CoupleEvaluation[]
 
   @@index([psychologistId, isArchived, fullName])
   @@index([psychologistId, dni])
@@ -88,29 +105,34 @@ model Patient {
 }
 
 model ClinicalSession {
-  id                  String             @id @default(uuid())
-  patientId           String             @map("patient_id")
-  psychologistId      String             @map("psychologist_id")
-  sessionNumber       Int                @map("session_number")
-  sessionDate         DateTime           @map("session_date")
-  discomfortScore     Int                @map("discomfort_score")
-  vsPrevious          SessionComparison? @map("vs_previous")
-  lifeAreas           Json               @map("life_areas")
-  affectedAreasCount  Int                @default(0) @map("affected_areas_count")
-  equilibriumState    EquilibriumState?  @map("equilibrium_state")
-  maslowNeeds         Json               @map("maslow_needs")
-  priorityNeed        String?            @map("priority_need")
-  riskIndicators      Json               @map("risk_indicators")
-  hasRiskAlert        Boolean            @default(false) @map("has_risk_alert")
-  soapSubjective      String?            @map("soap_subjective")
-  soapObjective       String?            @map("soap_objective")
-  soapAnalysis        String?            @map("soap_analysis")
-  soapPlan            String?            @map("soap_plan")
-  nextSessionDate     DateTime?          @map("next_session_date")
-  referralNote        String?            @map("referral_note")
-  paymentStatus       PaymentStatus      @default(PENDING) @map("payment_status")
-  createdAt           DateTime           @default(now()) @map("created_at")
-  updatedAt           DateTime           @updatedAt @map("updated_at")
+  id                 String             @id @default(uuid())
+  patientId          String             @map("patient_id")
+  psychologistId     String             @map("psychologist_id")
+  sessionNumber      Int                @map("session_number")
+  sessionDate        DateTime           @map("session_date")
+  discomfortScore    Int?               @map("discomfort_score")
+  dominantEmotions   String?            @map("dominant_emotions")
+  vsPrevious         SessionComparison? @map("vs_previous")
+  lifeAreas          Json?              @map("life_areas")
+  affectedAreasCount Int                @default(0) @map("affected_areas_count")
+  equilibriumState   EquilibriumState?  @map("equilibrium_state")
+  maslowNeeds        Json?              @map("maslow_needs")
+  priorityNeed       String?            @map("priority_need")
+  riskIndicators     Json?              @map("risk_indicators")
+  hasRiskAlert       Boolean            @default(false) @map("has_risk_alert")
+  soapSubjective     String?            @map("soap_subjective")
+  soapObjective      String?            @map("soap_objective")
+  soapAnalysis       String?            @map("soap_analysis")
+  soapPlan           String?            @map("soap_plan")
+  legalNote          String?            @map("legal_note")
+  structuredData     Json?              @map("structured_data")
+  nextSessionDate    DateTime?          @map("next_session_date")
+  referralNote       String?            @map("referral_note")
+  paymentStatus      PaymentStatus      @default(PENDING) @map("payment_status")
+  sessionFee         Int?               @map("session_fee")
+  paidAt             DateTime?          @map("paid_at")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
 
   patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   psychologist Psychologist @relation(fields: [psychologistId], references: [id], onDelete: Restrict)
@@ -118,6 +140,58 @@ model ClinicalSession {
   @@index([patientId, sessionDate(sort: Desc)])
   @@index([psychologistId, hasRiskAlert])
   @@map("clinical_sessions")
+}
+
+model InitialInterview {
+  id             String   @id @default(uuid())
+  patientId      String   @unique @map("patient_id")
+  psychologistId String   @map("psychologist_id")
+  interviewDate  DateTime @map("interview_date")
+  data           Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  psychologist Psychologist @relation(fields: [psychologistId], references: [id], onDelete: Restrict)
+
+  @@map("initial_interviews")
+}
+
+model ClinicalClosure {
+  id              String   @id @default(uuid())
+  patientId       String   @unique @map("patient_id")
+  psychologistId  String   @map("psychologist_id")
+  closureDate     DateTime @map("closure_date")
+  epicrisis       String
+  referredTo      String?  @map("referred_to")
+  closureReason   String?  @map("closure_reason")
+  recommendations String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  psychologist Psychologist @relation(fields: [psychologistId], references: [id], onDelete: Restrict)
+
+  @@map("clinical_closures")
+}
+
+model CoupleEvaluation {
+  id               String   @id @default(uuid())
+  patientId        String   @map("patient_id")
+  psychologistId   String   @map("psychologist_id")
+  evaluationDate   DateTime @map("evaluation_date")
+  sessionReference Int?     @map("session_reference")
+  scores           Json
+  totalScore       Int      @map("total_score")
+  qualitativeNotes String?  @map("qualitative_notes")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  psychologist Psychologist @relation(fields: [psychologistId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, evaluationDate(sort: Desc)])
+  @@map("couple_evaluations")
 }
 
 model AuditLog {

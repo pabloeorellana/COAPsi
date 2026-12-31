@@ -3,41 +3,61 @@
 import React, { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
   AlertTriangle,
-  CheckCircle2,
   RotateCcw,
   Save,
   Calendar,
   FileCheck2,
+  Scale,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useToast } from "@/components/toast-provider";
 import { saveClinicalSessionAction } from "@/modules/clinical-records/actions";
-import type {
-  ClinicalSessionRecord,
-  EquilibriumOption,
-  LifeAreaKey,
-  LifeAreasMap,
-  MaslowKey,
-  MaslowNeedsMap,
-  PaymentStatusOption,
-  VsPreviousOption,
+import {
+  calculateNextSessionDate,
+  type ClinicalSessionRecord,
+  type EquilibriumOption,
+  type LifeAreaKey,
+  type LifeAreasMap,
+  type PaymentStatusOption,
+  type VsPreviousOption,
 } from "@/modules/clinical-records/types";
 
-const LIFE_AREAS_META: { key: LifeAreaKey; label: string }[] = [
-  { key: "trabajo", label: "Trabajo" },
-  { key: "familia", label: "Familia" },
-  { key: "pareja", label: "Pareja" },
-  { key: "salud", label: "Salud" },
-  { key: "tiempoLibre", label: "Tiempo libre" },
-];
-
-const MASLOW_META: { key: MaslowKey; label: string }[] = [
-  { key: "autorrealizacion", label: "Autorrealización" },
-  { key: "reconocimiento", label: "Reconocimiento" },
-  { key: "afiliacion", label: "Afiliación" },
-  { key: "seguridad", label: "Seguridad" },
-  { key: "fisiologicas", label: "Fisiológicas" },
+const LIFE_AREAS_META: {
+  key: LifeAreaKey;
+  label: string;
+  placeholder: string;
+}[] = [
+  {
+    key: "trabajo",
+    label: "Trabajo",
+    placeholder:
+      "Estabilidad laboral / ocupacional · Satisfacción y sentido · Vínculos en el ámbito laboral",
+  },
+  {
+    key: "familia",
+    label: "Familia",
+    placeholder:
+      "Vínculo con familia de origen/actual · Manejo de conflictos familiares · Rol y funcionamiento familiar",
+  },
+  {
+    key: "pareja",
+    label: "Pareja",
+    placeholder:
+      "Satisfacción vincular · Manejo del conflicto en pareja · Proyecto compartido / comunicación",
+  },
+  {
+    key: "salud",
+    label: "Salud",
+    placeholder:
+      "Salud física · Salud mental / emocional · Hábitos de autocuidado",
+  },
+  {
+    key: "tiempoLibre",
+    label: "Tiempo libre",
+    placeholder:
+      "Ocio, descanso y actividades recreativas · Bienestar personal",
+  },
 ];
 
 const RISK_OPTIONS = [
@@ -45,6 +65,10 @@ const RISK_OPTIONS = [
   { key: "autolesiones", label: "Autolesiones" },
   { key: "consumoProblematico", label: "Consumo problemático" },
   { key: "violencia", label: "Violencia" },
+  {
+    key: "exposicionSituacionesRiesgo",
+    label: "Exposición a situaciones de riesgo",
+  },
 ] as const;
 
 type RiskKey = (typeof RISK_OPTIONS)[number]["key"];
@@ -55,14 +79,6 @@ const defaultAreas = (): LifeAreasMap => ({
   pareja: { status: "ESTABLE", note: "" },
   salud: { status: "ESTABLE", note: "" },
   tiempoLibre: { status: "ESTABLE", note: "" },
-});
-
-const defaultMaslow = (): MaslowNeedsMap => ({
-  autorrealizacion: { status: "CUBIERTA", note: "" },
-  reconocimiento: { status: "CUBIERTA", note: "" },
-  afiliacion: { status: "CUBIERTA", note: "" },
-  seguridad: { status: "CUBIERTA", note: "" },
-  fisiologicas: { status: "CUBIERTA", note: "" },
 });
 
 function todayIsoDate(): string {
@@ -76,6 +92,8 @@ function todayIsoDate(): string {
 interface ProgressNoteFormProps {
   patientId: string;
   patientName: string;
+  agreedFee: number | null;
+  sessionFrequency?: string | null;
   nextSessionNumber: number;
   professionalName: string;
   licenseNumber: string | null;
@@ -86,6 +104,8 @@ interface ProgressNoteFormProps {
 export function ProgressNoteForm({
   patientId,
   patientName,
+  agreedFee,
+  sessionFrequency,
   nextSessionNumber,
   professionalName,
   licenseNumber,
@@ -93,6 +113,7 @@ export function ProgressNoteForm({
   onSaved,
 }: ProgressNoteFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
 
   const [sessionDate, setSessionDate] = useState(
@@ -101,20 +122,18 @@ export function ProgressNoteForm({
   const [discomfortScore, setDiscomfortScore] = useState<number>(
     selectedSession?.discomfortScore ?? 4
   );
+  const [dominantEmotions, setDominantEmotions] = useState<string>(
+    selectedSession?.dominantEmotions ?? ""
+  );
   const [vsPrevious, setVsPrevious] = useState<VsPreviousOption>(
-    selectedSession?.vsPrevious ?? (nextSessionNumber === 1 ? "FIRST_FOLLOWUP" : "BETTER")
+    selectedSession?.vsPrevious ??
+      (nextSessionNumber === 1 ? "FIRST_FOLLOWUP" : "BETTER")
   );
   const [lifeAreas, setLifeAreas] = useState<LifeAreasMap>(
     selectedSession?.lifeAreas ?? defaultAreas()
   );
   const [equilibrium, setEquilibrium] = useState<EquilibriumOption>(
     selectedSession?.equilibriumState ?? "HOMEOSTASIS"
-  );
-  const [maslow, setMaslow] = useState<MaslowNeedsMap>(
-    selectedSession?.maslowNeeds ?? defaultMaslow()
-  );
-  const [priorityNeed, setPriorityNeed] = useState(
-    selectedSession?.priorityNeed ?? ""
   );
 
   const [risks, setRisks] = useState<Record<RiskKey, boolean>>({
@@ -123,6 +142,8 @@ export function ProgressNoteForm({
     consumoProblematico:
       selectedSession?.riskIndicators.consumoProblematico ?? false,
     violencia: selectedSession?.riskIndicators.violencia ?? false,
+    exposicionSituacionesRiesgo:
+      selectedSession?.riskIndicators.exposicionSituacionesRiesgo ?? false,
   });
   const [noRiskIndicators, setNoRiskIndicators] = useState(
     selectedSession ? !selectedSession.hasRiskAlert : true
@@ -132,20 +153,37 @@ export function ProgressNoteForm({
   const [soapO, setSoapO] = useState(selectedSession?.soapObjective ?? "");
   const [soapA, setSoapA] = useState(selectedSession?.soapAnalysis ?? "");
   const [soapP, setSoapP] = useState(selectedSession?.soapPlan ?? "");
-  const [nextSessionDate, setNextSessionDate] = useState(
-    selectedSession?.nextSessionDate ?? ""
+  const [legalNote, setLegalNote] = useState(selectedSession?.legalNote ?? "");
+
+  const [nextSessionDate, setNextSessionDate] = useState(() =>
+    selectedSession
+      ? selectedSession.nextSessionDate ?? ""
+      : calculateNextSessionDate(todayIsoDate(), sessionFrequency)
   );
+  const [isNextDateManual, setIsNextDateManual] = useState(
+    Boolean(selectedSession)
+  );
+
+  const handleSessionDateChange = (nextDate: string) => {
+    setSessionDate(nextDate);
+    if (!isNextDateManual) {
+      setNextSessionDate(calculateNextSessionDate(nextDate, sessionFrequency));
+    }
+  };
   const [referralNote, setReferralNote] = useState(
     selectedSession?.referralNote ?? ""
   );
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatusOption>(
     selectedSession?.paymentStatus ?? "PENDING"
   );
-
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [sessionFeeText, setSessionFeeText] = useState<string>(
+    selectedSession?.sessionFee !== null &&
+      selectedSession?.sessionFee !== undefined
+      ? String(selectedSession.sessionFee)
+      : agreedFee !== null
+      ? String(agreedFee)
+      : ""
+  );
 
   const affectedCount = useMemo(() => {
     return Object.values(lifeAreas).filter(
@@ -172,32 +210,39 @@ export function ProgressNoteForm({
       autolesiones: false,
       consumoProblematico: false,
       violencia: false,
+      exposicionSituacionesRiesgo: false,
     });
     setNoRiskIndicators(true);
   };
 
   const handleReset = () => {
-    setSessionDate(todayIsoDate());
+    const today = todayIsoDate();
+    setSessionDate(today);
     setDiscomfortScore(4);
+    setDominantEmotions("");
     setVsPrevious(nextSessionNumber === 1 ? "FIRST_FOLLOWUP" : "BETTER");
     setLifeAreas(defaultAreas());
     setEquilibrium("HOMEOSTASIS");
-    setMaslow(defaultMaslow());
-    setPriorityNeed("");
     handleSelectNoRisk();
     setSoapS("");
     setSoapO("");
     setSoapA("");
     setSoapP("");
-    setNextSessionDate("");
+    setLegalNote("");
+    setNextSessionDate(calculateNextSessionDate(today, sessionFrequency));
+    setIsNextDateManual(false);
     setReferralNote("");
     setPaymentStatus("PENDING");
-    setFeedback(null);
+    setSessionFeeText(agreedFee !== null ? String(agreedFee) : "");
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setFeedback(null);
+
+    const parsedFee =
+      sessionFeeText.trim() === ""
+        ? null
+        : Math.max(0, Math.round(Number(sessionFeeText)));
 
     startTransition(async () => {
       const res = await saveClinicalSessionAction({
@@ -205,11 +250,10 @@ export function ProgressNoteForm({
         patientId,
         sessionDate,
         discomfortScore,
+        dominantEmotions,
         vsPrevious,
         lifeAreas,
         equilibriumState: equilibrium,
-        maslowNeeds: maslow,
-        priorityNeed,
         riskIndicators: {
           ...risks,
           sinIndicadores: !hasAnyRisk,
@@ -218,25 +262,23 @@ export function ProgressNoteForm({
         soapObjective: soapO,
         soapAnalysis: soapA,
         soapPlan: soapP,
+        legalNote,
         nextSessionDate,
         referralNote,
         paymentStatus,
+        sessionFee: Number.isFinite(parsedFee as number) ? parsedFee : null,
       });
 
       if (!res.ok) {
-        setFeedback({
-          type: "error",
-          text: res.error ?? "No se pudo guardar la sesión.",
-        });
+        toast.error(res.error ?? "No se pudo guardar la sesión.");
         return;
       }
 
-      setFeedback({
-        type: "success",
-        text: selectedSession
+      toast.success(
+        selectedSession
           ? `Sesión N° ${res.sessionNumber} actualizada correctamente.`
-          : `Sesión N° ${res.sessionNumber} guardada en la historia clínica.`,
-      });
+          : `Sesión N° ${res.sessionNumber} guardada en la historia clínica.`
+      );
 
       router.refresh();
       if (res.sessionId && onSaved) {
@@ -291,7 +333,7 @@ export function ProgressNoteForm({
               type="date"
               required
               value={sessionDate}
-              onChange={(e) => setSessionDate(e.target.value)}
+              onChange={(e) => handleSessionDateChange(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
             />
           </div>
@@ -306,7 +348,7 @@ export function ProgressNoteForm({
           </div>
         </div>
 
-        {/* Malestar hoy (0-10) y comparación */}
+        {/* Malestar hoy (0-10), emociones preponderantes y comparación */}
         <div className="p-4 sm:p-5 space-y-4">
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -348,265 +390,193 @@ export function ProgressNoteForm({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100">
-            <span className="block text-xs font-bold uppercase tracking-wider text-[var(--coapsi-navy)] mb-2">
-              Respecto a la sesión anterior
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  {
-                    id: "BETTER",
-                    label: "Mejor",
-                    activeClass:
-                      "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white",
-                  },
-                  {
-                    id: "SAME",
-                    label: "Igual",
-                    activeClass:
-                      "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white",
-                  },
-                  {
-                    id: "WORSE",
-                    label: "Peor",
-                    activeClass:
-                      "bg-[var(--coapsi-red)] border-[var(--coapsi-red)] text-white",
-                  },
-                  {
-                    id: "FIRST_FOLLOWUP",
-                    label: "Primera sesión de seguimiento",
-                    activeClass:
-                      "bg-[var(--coapsi-navy)] border-[var(--coapsi-navy)] text-white",
-                  },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setVsPrevious(opt.id)}
-                  className={cn(
-                    "px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors cursor-pointer",
-                    vsPrevious === opt.id
-                      ? opt.activeClass
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div>
+              <label
+                htmlFor="dominant-emotions"
+                className="block text-xs font-bold uppercase tracking-wider text-[var(--coapsi-navy)] mb-1.5"
+              >
+                Emociones preponderantes
+              </label>
+              <input
+                id="dominant-emotions"
+                type="text"
+                value={dominantEmotions}
+                onChange={(e) => setDominantEmotions(e.target.value)}
+                placeholder="Ej.: Ansiedad, tristeza, alivio, frustración..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
+              />
+            </div>
+
+            <div>
+              <span className="block text-xs font-bold uppercase tracking-wider text-[var(--coapsi-navy)] mb-1.5">
+                Respecto a la sesión anterior
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    {
+                      id: "BETTER",
+                      label: "Mejor",
+                      activeClass:
+                        "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white",
+                    },
+                    {
+                      id: "SAME",
+                      label: "Igual",
+                      activeClass:
+                        "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white",
+                    },
+                    {
+                      id: "WORSE",
+                      label: "Peor",
+                      activeClass:
+                        "bg-[var(--coapsi-red)] border-[var(--coapsi-red)] text-white",
+                    },
+                    {
+                      id: "FIRST_FOLLOWUP",
+                      label: "Primera sesión de seguimiento",
+                      activeClass:
+                        "bg-[var(--coapsi-navy)] border-[var(--coapsi-navy)] text-white",
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setVsPrevious(opt.id)}
+                    className={cn(
+                      "px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer",
+                      vsPrevious === opt.id
+                        ? opt.activeClass
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Áreas de la Vida + Pirámide de Maslow */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        {/* Áreas de la vida */}
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
-          <div className="bg-[var(--coapsi-navy)] text-white px-4 py-3 flex items-center justify-between">
-            <h3 className="text-sm font-bold uppercase tracking-wide">
-              Áreas de la Vida — Equilibrio
-            </h3>
-            <span className="text-xs font-bold bg-white/15 px-2.5 py-0.5 rounded-full">
-              Afectadas: {affectedCount}/5
-            </span>
-          </div>
-
-          <div className="divide-y divide-slate-100 flex-1">
-            {LIFE_AREAS_META.map(({ key, label }) => {
-              const entry = lifeAreas[key];
-              return (
-                <div key={key} className="p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-800">
-                      {label}
-                    </span>
-                    <div className="flex gap-1.5">
-                      {(
-                        [
-                          {
-                            val: "ESTABLE",
-                            text: "Estable",
-                            cls: "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white",
-                          },
-                          {
-                            val: "AFECTADA",
-                            text: "Afectada",
-                            cls: "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white",
-                          },
-                          {
-                            val: "CRISIS",
-                            text: "Crisis",
-                            cls: "bg-[var(--coapsi-red)] border-[var(--coapsi-red)] text-white",
-                          },
-                        ] as const
-                      ).map((b) => (
-                        <button
-                          key={b.val}
-                          type="button"
-                          onClick={() =>
-                            setLifeAreas((prev) => ({
-                              ...prev,
-                              [key]: { ...prev[key], status: b.val },
-                            }))
-                          }
-                          className={cn(
-                            "px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer",
-                            entry.status === b.val
-                              ? b.cls
-                              : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-                          )}
-                        >
-                          {b.text}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Nota breve..."
-                    value={entry.note}
-                    onChange={(e) =>
-                      setLifeAreas((prev) => ({
-                        ...prev,
-                        [key]: { ...prev[key], note: e.target.value },
-                      }))
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase text-slate-600">
-              Equilibrio general:
-            </span>
-            <div className="flex gap-1.5">
-              {(
-                [
-                  {
-                    id: "HOMEOSTASIS",
-                    label: "Homeostasis",
-                    cls: "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white",
-                  },
-                  {
-                    id: "PARTIAL",
-                    label: "Parcial",
-                    cls: "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white",
-                  },
-                  {
-                    id: "CHAOS",
-                    label: "Caos",
-                    cls: "bg-[var(--coapsi-red)] border-[var(--coapsi-red)] text-white",
-                  },
-                ] as const
-              ).map((eq) => (
-                <button
-                  key={eq.id}
-                  type="button"
-                  onClick={() => setEquilibrium(eq.id)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-md border text-xs font-semibold cursor-pointer",
-                    equilibrium === eq.id
-                      ? eq.cls
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                  )}
-                >
-                  {eq.label}
-                </button>
-              ))}
-            </div>
-          </div>
+      {/* Áreas de la Vida (sin Pirámide de Maslow) */}
+      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div className="bg-[var(--coapsi-navy)] text-white px-4 py-3 flex items-center justify-between">
+          <h3 className="text-sm font-bold uppercase tracking-wide">
+            Áreas de la Vida — Equilibrio
+          </h3>
+          <span className="text-xs font-bold bg-white/15 px-2.5 py-0.5 rounded-full">
+            Afectadas: {affectedCount}/5
+          </span>
         </div>
 
-        {/* Pirámide de Maslow */}
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
-          <div className="bg-[var(--coapsi-navy)] text-white px-4 py-3">
-            <h3 className="text-sm font-bold uppercase tracking-wide">
-              Pirámide de Maslow — Necesidades
-            </h3>
-          </div>
-
-          <div className="divide-y divide-slate-100 flex-1">
-            {MASLOW_META.map(({ key, label }) => {
-              const entry = maslow[key];
-              return (
-                <div key={key} className="p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-800">
-                      {label}
-                    </span>
-                    <div className="flex gap-1.5">
-                      {(
-                        [
-                          {
-                            val: "CUBIERTA",
-                            text: "Cubierta",
-                            cls: "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white",
-                          },
-                          {
-                            val: "INSATISFECHA",
-                            text: "Insatisfecha",
-                            cls: "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white",
-                          },
-                        ] as const
-                      ).map((b) => (
-                        <button
-                          key={b.val}
-                          type="button"
-                          onClick={() =>
-                            setMaslow((prev) => ({
-                              ...prev,
-                              [key]: { ...prev[key], status: b.val },
-                            }))
-                          }
-                          className={cn(
-                            "px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer",
-                            entry.status === b.val
-                              ? b.cls
-                              : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-                          )}
-                        >
-                          {b.text}
-                        </button>
-                      ))}
-                    </div>
+        <div className="divide-y divide-slate-100">
+          {LIFE_AREAS_META.map(({ key, label, placeholder }) => {
+            const entry = lifeAreas[key];
+            return (
+              <div key={key} className="p-3.5 sm:p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-slate-800">
+                    {label}
+                  </span>
+                  <div className="flex gap-1.5">
+                    {(
+                      [
+                        {
+                          val: "ESTABLE",
+                          text: "Estable",
+                          cls: "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white",
+                        },
+                        {
+                          val: "AFECTADA",
+                          text: "Afectada",
+                          cls: "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white",
+                        },
+                        {
+                          val: "CRISIS",
+                          text: "Crisis",
+                          cls: "bg-[var(--coapsi-red)] border-[var(--coapsi-red)] text-white",
+                        },
+                      ] as const
+                    ).map((b) => (
+                      <button
+                        key={b.val}
+                        type="button"
+                        onClick={() =>
+                          setLifeAreas((prev) => ({
+                            ...prev,
+                            [key]: { ...prev[key], status: b.val },
+                          }))
+                        }
+                        className={cn(
+                          "px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer",
+                          entry.status === b.val
+                            ? b.cls
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                        )}
+                      >
+                        {b.text}
+                      </button>
+                    ))}
                   </div>
-                  <input
-                    type="text"
-                    placeholder="Nota breve..."
-                    value={entry.note}
-                    onChange={(e) =>
-                      setMaslow((prev) => ({
-                        ...prev,
-                        [key]: { ...prev[key], note: e.target.value },
-                      }))
-                    }
-                    className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
-                  />
                 </div>
-              );
-            })}
-          </div>
+                <input
+                  type="text"
+                  placeholder={placeholder}
+                  value={entry.note}
+                  onChange={(e) =>
+                    setLifeAreas((prev) => ({
+                      ...prev,
+                      [key]: { ...prev[key], note: e.target.value },
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-slate-200 bg-slate-50/50 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
+                />
+              </div>
+            );
+          })}
+        </div>
 
-          <div className="p-3.5 bg-slate-50 border-t border-slate-200">
-            <label
-              htmlFor="priority-need"
-              className="block text-xs font-bold uppercase text-slate-600 mb-1"
-            >
-              Necesidad prioritaria hoy
-            </label>
-            <input
-              id="priority-need"
-              type="text"
-              placeholder="Ej.: Regulación del descanso, contención familiar..."
-              value={priorityNeed}
-              onChange={(e) => setPriorityNeed(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm rounded-md border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
-            />
+        <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase text-slate-600">
+            Equilibrio general:
+          </span>
+          <div className="flex gap-1.5">
+            {(
+              [
+                {
+                  id: "HOMEOSTASIS",
+                  label: "Homeostasis",
+                  cls: "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white",
+                },
+                {
+                  id: "PARTIAL",
+                  label: "Parcial",
+                  cls: "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white",
+                },
+                {
+                  id: "CHAOS",
+                  label: "Caos",
+                  cls: "bg-[var(--coapsi-red)] border-[var(--coapsi-red)] text-white",
+                },
+              ] as const
+            ).map((eq) => (
+              <button
+                key={eq.id}
+                type="button"
+                onClick={() => setEquilibrium(eq.id)}
+                className={cn(
+                  "px-2.5 py-1 rounded-md border text-xs font-semibold cursor-pointer",
+                  equilibrium === eq.id
+                    ? eq.cls
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                )}
+              >
+                {eq.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -715,7 +685,7 @@ export function ProgressNoteForm({
             <div className="sm:w-14 bg-[var(--coapsi-navy)] text-white font-bold text-lg flex items-center justify-center py-2 sm:py-0 shrink-0">
               {block.letter}
             </div>
-            <div className="flex-1 p-3.5 sm:p-4">
+            <div className="flex-1 min-w-0 p-3.5 sm:p-4">
               <label className="block text-xs font-bold uppercase tracking-wide text-[var(--coapsi-navy)] mb-1.5">
                 {block.title}
               </label>
@@ -731,21 +701,46 @@ export function ProgressNoteForm({
         ))}
       </div>
 
+      {/* Espacio Legal: Ley Nacional 26.529 Art. 18 */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs space-y-2">
+        <label
+          htmlFor="legal-note"
+          className="text-xs font-bold uppercase tracking-wider text-[var(--coapsi-navy)] flex items-center gap-1.5"
+        >
+          <Scale className="w-4 h-4" />
+          Registro según Art. 18 — Ley Nacional 26.529 (Decreto 1089/2012)
+        </label>
+        <p className="text-xs text-slate-500">
+          Asiento obligatorio sobre evolución, prácticas realizadas, consentimientos o constancias legales pertinentes.
+        </p>
+        <textarea
+          id="legal-note"
+          rows={3}
+          value={legalNote}
+          onChange={(e) => setLegalNote(e.target.value)}
+          placeholder="Registro legal complementario conforme Ley Nacional 26.529..."
+          className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-slate-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)] resize-y"
+        />
+      </div>
+
       {/* Pie de la nota */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div>
           <label
             htmlFor="next-session"
             className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1.5"
           >
             <Calendar className="w-3.5 h-3.5" />
-            Próxima sesión (fecha)
+            Próxima sesión
           </label>
           <input
             id="next-session"
             type="date"
             value={nextSessionDate}
-            onChange={(e) => setNextSessionDate(e.target.value)}
+            onChange={(e) => {
+              setNextSessionDate(e.target.value);
+              setIsNextDateManual(true);
+            }}
             className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
           />
         </div>
@@ -761,20 +756,38 @@ export function ProgressNoteForm({
             type="text"
             value={referralNote}
             onChange={(e) => setReferralNote(e.target.value)}
-            placeholder="Ej.: Psiquiatría, sin derivación..."
+            placeholder="Ej.: Psiquiatría..."
+            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor="session-fee"
+            className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1"
+          >
+            Honorario sesión ($)
+          </label>
+          <input
+            id="session-fee"
+            type="number"
+            min={0}
+            step={100}
+            value={sessionFeeText}
+            onChange={(e) => setSessionFeeText(e.target.value)}
+            placeholder="Ej.: 45000"
             className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--coapsi-purple)]"
           />
         </div>
         <div>
           <span className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
-            Estado de pago
+            Confirmar pago
           </span>
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => setPaymentStatus("PENDING")}
               className={cn(
-                "px-2.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer",
+                "px-2 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer",
                 paymentStatus === "PENDING"
                   ? "bg-[var(--coapsi-orange)] border-[var(--coapsi-orange)] text-white"
                   : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
@@ -786,7 +799,7 @@ export function ProgressNoteForm({
               type="button"
               onClick={() => setPaymentStatus("PAID")}
               className={cn(
-                "px-2.5 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer",
+                "px-2 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer",
                 paymentStatus === "PAID"
                   ? "bg-[var(--coapsi-green)] border-[var(--coapsi-green)] text-white"
                   : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
@@ -806,25 +819,6 @@ export function ProgressNoteForm({
           </div>
         </div>
       </div>
-
-      {/* Feedback real de guardado */}
-      {feedback && (
-        <div
-          className={cn(
-            "flex items-center gap-2.5 px-4 py-3 rounded-xl text-sm font-medium border",
-            feedback.type === "success"
-              ? "bg-emerald-50 border-[var(--coapsi-green)] text-emerald-900"
-              : "bg-red-50 border-[var(--coapsi-red)] text-[var(--coapsi-red)]"
-          )}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="w-5 h-5 text-[var(--coapsi-green)] shrink-0" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
-      )}
 
       {/* Barra de acciones */}
       <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-1">
